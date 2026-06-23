@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exam</title>
+<style>
+  :root {
+    --bg: #0d0f12;
+    --surface: #13161b;
+    --surface2: #1a1e26;
+    --border: #252b36;
+    --border2: #2e3547;
+    --text: #e8eaf0;
+    --text2: #8b93a8;
+    --text3: #4a5268;
+    --accent: #4f8ef7;
+    --accent2: #2d5fcf;
+    --green: #3ecf8e;
+    --red: #f76f72;
+    --amber: #f7b955;
+    --mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+
+  /* LOADING */
+  #loading {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px;
+    z-index: 999;
+    transition: opacity 0.4s;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { color: var(--text2); font-size: 13px; letter-spacing: 0.05em; }
+
+  /* HEADER */
+  #header {
+    height: 48px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px;
+    flex-shrink: 0;
+  }
+  .exam-title { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: 0.02em; }
+  .header-right { display: flex; align-items: center; gap: 20px; }
+
+  #timer {
+    font-family: var(--mono);
+    font-size: 14px; font-weight: 500;
+    padding: 4px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    min-width: 72px; text-align: center;
+    transition: color 0.3s, border-color 0.3s;
+  }
+  #timer.warning { color: var(--amber); border-color: var(--amber); }
+  #timer.critical { color: var(--red); border-color: var(--red); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  .progress-text { font-size: 12px; color: var(--text2); }
+  .progress-text span { color: var(--text); font-weight: 500; }
+
+  #submitBtn {
+    height: 30px; padding: 0 14px;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: var(--radius);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: background 0.15s, transform 0.1s;
+  }
+  #submitBtn:hover { background: var(--accent2); }
+  #submitBtn:active { transform: scale(0.97); }
+
+  /* MAIN */
+  #main { flex: 1; display: flex; overflow: hidden; }
+
+  /* SIDEBAR */
+  #sidebar {
+    width: 200px; flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 12px 8px;
+  }
+  .sidebar-label {
+    font-size: 10px; font-weight: 600; color: var(--text3);
+    letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 0 8px; margin-bottom: 8px;
+  }
+  .q-btn {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius);
+    cursor: pointer; border: none; background: transparent;
+    color: var(--text2); font-size: 12px; font-family: var(--sans);
+    text-align: left; width: 100%;
+    transition: background 0.1s, color 0.1s;
+    margin-bottom: 2px;
+  }
+  .q-btn:hover { background: var(--surface2); color: var(--text); }
+  .q-btn.active { background: #1a2540; color: var(--accent); }
+  .q-btn.answered { color: var(--green); }
+  .q-btn.answered.active { background: #0d2420; color: var(--green); }
+  .q-num { font-family: var(--mono); font-size: 11px; width: 20px; text-align: center; flex-shrink: 0; }
+  .q-type-tag {
+    font-size: 9px; font-weight: 600; letter-spacing: 0.06em;
+    padding: 1px 5px; border-radius: 3px;
+    margin-left: auto; flex-shrink: 0;
+  }
+  .tag-mcq { background: #1a2540; color: var(--accent); }
+  .tag-code { background: #1a2e1e; color: var(--green); }
+
+  /* CONTENT — scrollable shell */
+  #content {
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Each question panel lives permanently in the DOM, hidden/shown */
+  .q-panel {
+    display: none;
+    padding: 28px 32px;
+    flex-direction: column;
+  }
+  .q-panel.visible { display: flex; }
+
+  .question-header {
+    display: flex; align-items: baseline; gap: 12px;
+    margin-bottom: 20px;
+  }
+  .q-index { font-family: var(--mono); font-size: 11px; color: var(--text3); letter-spacing: 0.05em; }
+  .q-label {
+    display: inline-flex; align-items: center;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+    padding: 2px 8px; border-radius: 4px; margin-left: 4px;
+  }
+  .q-label.mcq { background: #1a2540; color: var(--accent); }
+  .q-label.code { background: #0d2218; color: var(--green); }
+
+  .question-text {
+    font-size: 15px; line-height: 1.7; color: var(--text);
+    margin-bottom: 24px;
+    user-select: text;
+    max-width: 720px;
+  }
+  .question-text code {
+    font-family: var(--mono); font-size: 13px;
+    background: var(--surface2); color: var(--accent);
+    padding: 1px 6px; border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+
+  /* MCQ */
+  .options { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+  .option {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    user-select: none;
+  }
+  .option:hover { border-color: var(--border2); background: var(--surface2); }
+  .option.selected { border-color: var(--accent); background: #0e1a30; }
+  .option-letter {
+    font-family: var(--mono); font-size: 12px; font-weight: 600;
+    color: var(--text3); width: 18px; flex-shrink: 0; margin-top: 1px;
+    transition: color 0.15s;
+  }
+  .option.selected .option-letter { color: var(--accent); }
+  .option-text { font-size: 14px; line-height: 1.6; color: var(--text2); transition: color 0.15s; flex: 1; }
+  .option.selected .option-text { color: var(--text); }
+  .option-radio {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 1px solid var(--border2); flex-shrink: 0;
+    margin-top: 3px; margin-left: auto;
+    transition: border-color 0.15s, background 0.15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .option.selected .option-radio { border-color: var(--accent); background: var(--accent); }
+  .option.selected .option-radio::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fff; }
+
+  /* CODE EDITOR */
+  .code-area {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    max-width: 800px;
+  }
+  .code-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2);
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .code-lang { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--green); letter-spacing: 0.06em; }
+  .code-hint { font-size: 11px; color: var(--text3); }
+  .monaco-slot { height: 320px; }
+
+  /* NAV */
+  .q-nav {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 32px; padding-top: 24px;
+    border-top: 1px solid var(--border);
+    max-width: 800px;
+  }
+  .nav-btn {
+    height: 34px; padding: 0 16px;
+    background: var(--surface); color: var(--text2);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    font-size: 12px; font-weight: 500; cursor: pointer;
+    font-family: var(--sans);
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .nav-btn:hover:not(:disabled) { border-color: var(--border2); color: var(--text); background: var(--surface2); }
+  .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .nav-btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .nav-btn.primary:hover { background: var(--accent2); }
+  .nav-spacer { flex: 1; }
+
+  /* SUBMIT SCREEN */
+  #submitScreen {
+    display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    flex: 1; text-align: center; padding: 40px;
+  }
+  #submitScreen.visible { display: flex; }
+  .submit-icon { font-size: 48px; margin-bottom: 16px; }
+  .submit-title { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .submit-sub { font-size: 14px; color: var(--text2); margin-bottom: 32px; }
+  .submit-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 24px 32px;
+    width: 100%; max-width: 400px;
+    text-align: left;
+  }
+  .submit-card p { font-size: 13px; color: var(--text2); line-height: 1.7; }
+  .submit-card code {
+    font-family: var(--mono); font-size: 11px;
+    color: var(--accent); background: var(--surface2);
+    padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* MODAL */
+  #modal {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 100; align-items: center; justify-content: center;
+  }
+  #modal.visible { display: flex; }
+  .modal-box {
+    background: var(--surface); border: 1px solid var(--border2);
+    border-radius: var(--radius-lg); padding: 28px 32px;
+    max-width: 380px; width: 90%;
+    animation: modalIn 0.15s ease-out;
+  }
+  @keyframes modalIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .modal-box h3 { font-size: 15px; margin-bottom: 8px; }
+  .modal-box p { font-size: 13px; color: var(--text2); line-height: 1.6; margin-bottom: 20px; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal-actions button {
+    height: 32px; padding: 0 16px; border-radius: var(--radius);
+    font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--sans);
+    border: 1px solid var(--border2); background: var(--surface2); color: var(--text2);
+  }
+  .modal-actions button.confirm { background: var(--accent); color: #fff; border-color: transparent; }
+  .modal-actions button:hover { opacity: 0.85; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div><p>Loading editor…</p></div>
+
+<div id="header">
+  <span class="exam-title" id="examTitle">Exam</span>
+  <div class="header-right">
+    <span class="progress-text">Q <span id="progressCur">1</span> / <span id="progressTotal">1</span></span>
+    <div id="timer">00:00</div>
+    <button id="submitBtn" onclick="confirmSubmit()">Submit</button>
+  </div>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <div class="sidebar-label">Questions</div>
+    <div id="qList"></div>
+  </div>
+
+  <!-- All question panels live here permanently -->
+  <div id="content"></div>
+
+  <!-- Submit confirmation screen -->
+  <div id="submitScreen">
+    <div class="submit-icon">✓</div>
+    <div class="submit-title">Exam submitted</div>
+    <div class="submit-sub" id="submitSub">Your answers have been recorded.</div>
+    <div class="submit-card">
+      <p>Answers have been logged to the browser console (<code>examSubmission</code>) and are ready to send to your backend. Open DevTools → Console to inspect the payload.</p>
+    </div>
+  </div>
+</div>
+
+<div id="modal">
+  <div class="modal-box">
+    <h3 id="modalTitle">Submit exam?</h3>
+    <p id="modalBody">Are you sure you want to submit?</p>
+    <div class="modal-actions">
+      <button onclick="closeModal()">Cancel</button>
+      <button class="confirm" onclick="submitExam()">Submit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  var require = { paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  EXAM CONFIG  ← edit here to set up your exam
+// ═══════════════════════════════════════════════════════
+const EXAM_CONFIG = {
+  title: "CS101 — Midterm Exam",
+  durationMinutes: 30,
+  questions: [
+
+    {
+      type: "mcq",
+      text: "Which of the following correctly describes the time complexity of binary search on a sorted array of <code>n</code> elements?",
+      options: [
+        "O(n) — linear, checks each element once",
+        "O(log n) — halves the search space each step",
+        "O(n²) — nested comparison at each level",
+        "O(1) — constant time regardless of input"
+      ]
+    },
+
+    {
+      type: "mcq",
+      text: "What is printed by the following Java snippet?<br><br><code>int x = 5;<br>System.out.println(x++ + \" \" + ++x);</code>",
+      options: [
+        "5 7",
+        "6 7",
+        "5 6",
+        "6 6"
+      ]
+    },
+
+    {
+      type: "mcq",
+      text: "Which data structure would be most efficient for implementing a browser's back/forward navigation history?",
+      options: [
+        "Queue",
+        "Heap",
+        "Stack",
+        "Hash map"
+      ]
+    },
+
+    {
+      type: "code",
+      text: "Write a Java method <code>reverseArray(int[] arr)</code> that reverses the array <strong>in-place</strong> (no new array) and returns nothing. Your solution should run in O(n) time.",
+      starterCode:
+`public static void reverseArray(int[] arr) {
+    // Your code here
+
+}`
+    },
+
+    {
+      type: "code",
+      text: "Implement a Java method <code>isPalindrome(String s)</code> that returns <code>true</code> if the string is a palindrome (ignoring case), <code>false</code> otherwise.",
+      starterCode:
+`public static boolean isPalindrome(String s) {
+    // Your code here
+
+}`
+    },
+
+    {
+      type: "code",
+      text: "Write a Java method <code>fibonacci(int n)</code> that returns the n-th Fibonacci number (0-indexed). Use an iterative approach.",
+      starterCode:
+`public static int fibonacci(int n) {
+    // Your code here
+
+}`
+    }
+
+  ]
+};
+// ═══════════════════════════════════════════════════════
+
+
+// STATE
+let current = 0;
+let answers = {};
+let editors = {};
+let timerInterval = null;
+let secondsLeft = EXAM_CONFIG.durationMinutes * 60;
+let submitted = false;
+
+document.getElementById('examTitle').textContent = EXAM_CONFIG.title;
+document.getElementById('progressTotal').textContent = EXAM_CONFIG.questions.length;
+
+// Build all question panels upfront (so Monaco containers exist in DOM before editors mount)
+function buildPanels() {
+  const content = document.getElementById('content');
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+
+  EXAM_CONFIG.questions.forEach((q, i) => {
+    const panel = document.createElement('div');
+    panel.className = 'q-panel';
+    panel.id = `panel-${i}`;
+
+    const prevDis = i === 0 ? ' disabled' : '';
+    const nextDis = i === EXAM_CONFIG.questions.length - 1 ? ' disabled' : '';
+    const typeLabel = q.type === 'mcq'
+      ? '<span class="q-label mcq">Multiple Choice</span>'
+      : '<span class="q-label code">Coding</span>';
+
+    let body = '';
+    if (q.type === 'mcq') {
+      const opts = q.options.map((opt, j) =>
+        `<div class="option" id="opt-${i}-${j}" onclick="selectOption(${i},${j})">
+          <span class="option-letter">${letters[j]}</span>
+          <span class="option-text">${opt}</span>
+          <span class="option-radio"></span>
+        </div>`
+      ).join('');
+      body = `<div class="options">${opts}</div>`;
+    } else {
+      body = `
+        <div class="code-area">
+          <div class="code-toolbar">
+            <span class="code-lang">JAVA</span>
+            <span class="code-hint">Syntax highlighting · auto-indent · bracket matching</span>
+          </div>
+          <div class="monaco-slot" id="monaco-${i}"></div>
+        </div>`;
+    }
+
+    panel.innerHTML = `
+      <div class="question-header">
+        <span class="q-index">QUESTION ${i + 1} / ${EXAM_CONFIG.questions.length}</span>
+        ${typeLabel}
+      </div>
+      <div class="question-text">${q.text}</div>
+      ${body}
+      <div class="q-nav">
+        <button class="nav-btn"${prevDis} onclick="navigate(${i - 1})">← Previous</button>
+        <span class="nav-spacer"></span>
+        <button class="nav-btn primary"${nextDis} onclick="navigate(${i + 1})">Next →</button>
+      </div>`;
+
+    content.appendChild(panel);
+  });
+}
+
+function buildSidebar() {
+  const list = document.getElementById('qList');
+  EXAM_CONFIG.questions.forEach((q, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'q-btn';
+    btn.id = `qbtn-${i}`;
+    btn.onclick = () => navigate(i);
+    const tag = q.type === 'mcq'
+      ? '<span class="q-type-tag tag-mcq">MCQ</span>'
+      : '<span class="q-type-tag tag-code">CODE</span>';
+    btn.innerHTML = `<span class="q-num">${i + 1}</span><span style="flex:1;font-size:11px">Q${i + 1}</span>${tag}`;
+    list.appendChild(btn);
+  });
+}
+
+// Mount all Monaco editors after panels exist in DOM
+function mountEditors() {
+  EXAM_CONFIG.questions.forEach((q, i) => {
+    if (q.type !== 'code') return;
+    const container = document.getElementById(`monaco-${i}`);
+    const editor = monaco.editor.create(container, {
+      value: q.starterCode || '',
+      language: 'java',
+      theme: 'vs-dark',
+      fontSize: 14,
+      fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
+      fontLigatures: true,
+      lineHeight: 22,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+      padding: { top: 14, bottom: 14 },
+      tabSize: 4,
+      insertSpaces: true,
+      renderWhitespace: 'none',
+      smoothScrolling: true,
+      cursorBlinking: 'blink',
+      cursorSmoothCaretAnimation: 'off',
+      bracketPairColorization: { enabled: true },
+      // Typing feel — just let them type
+      autoIndent: 'keep',           // only keeps existing indent level, no aggressive reformatting
+      formatOnType: false,
+      formatOnPaste: false,
+      autoClosingBrackets: 'languageDefined',
+      autoClosingQuotes: 'languageDefined',
+      autoSurround: 'never',
+      // Autocomplete — off; it's an exam not an IDE assistant
+      quickSuggestions: false,
+      suggestOnTriggerCharacters: false,
+      acceptSuggestionOnEnter: 'off',
+      tabCompletion: 'off',
+      parameterHints: { enabled: false },
+      hover: { enabled: false },
+      wordWrap: 'on',
+      lineNumbers: 'on',
+      glyphMargin: false,
+      folding: false,
+      lineDecorationsWidth: 0,
+      lineNumbersMinChars: 3,
+    });
+
+    editor.onDidChangeModelContent(() => {
+      answers[i] = editor.getValue();
+      refreshSidebar();
+    });
+
+    editors[i] = editor;
+  });
+}
+
+// NAVIGATE — just toggle panel visibility, never destroy DOM
+function navigate(idx) {
+  if (submitted) return;
+  document.getElementById(`panel-${current}`).classList.remove('visible');
+  current = idx;
+  document.getElementById(`panel-${current}`).classList.add('visible');
+  document.getElementById('progressCur').textContent = idx + 1;
+  // Tell Monaco to recalc layout after becoming visible
+  if (editors[current]) {
+    setTimeout(() => editors[current].layout(), 0);
+  }
+  refreshSidebar();
+  // Scroll content area back to top
+  document.getElementById('content').scrollTop = 0;
+}
+
+function selectOption(qIdx, optIdx) {
+  answers[qIdx] = optIdx;
+  const q = EXAM_CONFIG.questions[qIdx];
+  q.options.forEach((_, j) => {
+    document.getElementById(`opt-${qIdx}-${j}`).classList.toggle('selected', j === optIdx);
+  });
+  refreshSidebar();
+}
+
+function isAnswered(i) {
+  const q = EXAM_CONFIG.questions[i];
+  if (q.type === 'mcq') return answers[i] !== undefined;
+  const code = answers[i] ?? q.starterCode ?? '';
+  return code.trim() !== (q.starterCode ?? '').trim();
+}
+
+function refreshSidebar() {
+  EXAM_CONFIG.questions.forEach((_, i) => {
+    const btn = document.getElementById(`qbtn-${i}`);
+    if (!btn) return;
+    btn.className = 'q-btn'
+      + (i === current ? ' active' : '')
+      + (isAnswered(i) ? ' answered' : '');
+  });
+}
+
+// TIMER
+function startTimer() {
+  timerInterval = setInterval(() => {
+    if (submitted) { clearInterval(timerInterval); return; }
+    secondsLeft--;
+    renderTimer();
+    if (secondsLeft <= 0) { clearInterval(timerInterval); submitExam(true); }
+  }, 1000);
+}
+
+function renderTimer() {
+  const el = document.getElementById('timer');
+  const m = Math.floor(secondsLeft / 60).toString().padStart(2, '0');
+  const s = (secondsLeft % 60).toString().padStart(2, '0');
+  el.textContent = `${m}:${s}`;
+  el.className = secondsLeft <= 60 ? 'critical' : secondsLeft <= 300 ? 'warning' : '';
+}
+
+// SUBMIT
+function confirmSubmit() {
+  if (submitted) return;
+  const unanswered = EXAM_CONFIG.questions.filter((_, i) => !isAnswered(i)).length;
+  document.getElementById('modalTitle').textContent = 'Submit exam?';
+  document.getElementById('modalBody').textContent = unanswered > 0
+    ? `You have ${unanswered} unanswered question${unanswered > 1 ? 's' : ''}. Submit anyway?`
+    : 'Are you sure you want to submit your exam?';
+  document.getElementById('modal').classList.add('visible');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('visible');
+}
+
+function submitExam(timeUp = false) {
+  closeModal();
+  if (submitted) return;
+  submitted = true;
+  clearInterval(timerInterval);
+
+  // Collect final code values from editors
+  Object.keys(editors).forEach(i => {
+    answers[i] = editors[i].getValue();
+  });
+
+  const timeTaken = EXAM_CONFIG.durationMinutes * 60 - secondsLeft;
+
+  // ── Payload ready for backend ──
+  const examSubmission = {
+    examTitle: EXAM_CONFIG.title,
+    submittedAt: new Date().toISOString(),
+    timeUsedSeconds: timeTaken,
+    timeUp,
+    answers: EXAM_CONFIG.questions.map((q, i) => ({
+      index: i,
+      type: q.type,
+      ...(q.type === 'mcq'
+        ? { selectedOption: answers[i] ?? null }
+        : { code: answers[i] ?? q.starterCode ?? '' }
+      )
+    }))
+  };
+
+  console.log('%c examSubmission ', 'background:#4f8ef7;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px', examSubmission);
+
+  // TODO: replace with fetch('/api/submit', { method: 'POST', body: JSON.stringify(examSubmission) })
+
+  // Show submit screen
+  document.getElementById('content').style.display = 'none';
+  document.getElementById('sidebar').style.display = 'none';
+  const ss = document.getElementById('submitScreen');
+  ss.classList.add('visible');
+  document.getElementById('submitSub').textContent = timeUp
+    ? "Time's up — your answers were submitted automatically."
+    : "Your answers have been recorded.";
+}
+
+// ── BOOT ──
+require(['vs/editor/editor.main'], function() {
+  buildPanels();
+  buildSidebar();
+  mountEditors();
+  renderTimer();
+  startTimer();
+
+  // Show first question
+  document.getElementById('panel-0').classList.add('visible');
+  refreshSidebar();
+
+  const loading = document.getElementById('loading');
+  loading.classList.add('hidden');
+  setTimeout(() => loading.style.display = 'none', 400);
+});
+</script>
+</body>
+</html>
